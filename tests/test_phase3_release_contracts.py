@@ -1,4 +1,4 @@
-﻿from pathlib import Path
+from pathlib import Path
 
 try:
     import tomllib
@@ -92,7 +92,7 @@ def test_phase3_ci_matrix_and_smoke_jobs_are_fixed():
     for job in jobs.values():
         matrix = job.get("strategy", {}).get("matrix", {})
         if matrix:
-            assert matrix["os"] == ["windows-latest", "ubuntu-latest"]
+            assert matrix["os"] == ["windows-latest", "ubuntu-22.04"]
             assert matrix["python-version"] == ["3.8", "3.9", "3.10", "3.11", "3.12"]
 
 

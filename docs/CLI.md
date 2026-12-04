@@ -2,6 +2,16 @@
 
 `python -m flatten` and the `flatten` console script expose the same commands.
 
+Start with `analyze`: it parses source without running the input module.
+The report describes candidate call sites, not permission to transform them.
+Machine-readable reports may contain local paths. Do not share raw reports
+from private projects. For a source syntax error, `analyze --json` exits with
+status 1 and writes a diagnostic to stderr, with no JSON on stdout.
+
+Use the other commands only on trusted code and artifacts. Runtime checks
+are not a sandbox. The generated output must still pass the owning project's
+tests.
+
 Commands:
 
 - `analyze [path] [--json] [--strict]`

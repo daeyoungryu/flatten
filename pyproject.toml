@@ -53,6 +53,8 @@ dev = [
 
 [tool.ruff]
 line-length = 100
+# Historical benchmark snapshots are preserved as evidence, not maintained Python.
+extend-exclude = ["docs/bench-data"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
@@ -70,6 +72,7 @@ exclude = [
     # this exclusion is what lets the *package* be checked at all. Same treatment
     # the other ad-hoc tooling here already gets (_parse.py, _report.py).
     "^scripts/",
+    "^docs/bench-data/",
     # release_gate.ps1 drops a throwaway venv here when TEMP is on another
     # volume. Runtime artefact, never source.
     "^\\.release-gate-tmp/",
@@ -109,6 +112,19 @@ fail_under = 82
 [tool.mutmut]
 paths_to_mutate = ["src/flatten"]
 tests_dir = ["tests"]
+
+[tool.hatch.build.targets.sdist]
+# Ship only files required to build the package and try the static example.
+include = [
+    "/src/flatten",
+    "/src/flatten_polymorph",
+    "/examples/simple_closed_single.py",
+    "/docs/CLI.md",
+    "/CONTRIBUTING.md",
+    "/LICENSE",
+    "/README.md",
+    "/pyproject.toml",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/flatten", "src/flatten_polymorph"]

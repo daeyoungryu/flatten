@@ -48,6 +48,26 @@ Import names:
 Supported Python versions: 3.8 minimum. Python 3.12+ uses `sys.monitoring`;
 Python 3.8 through 3.11 use the `sys.settrace` fallback.
 
+### Try the read-only analyzer
+
+Run from the source checkout after installing the package:
+
+```sh
+python -m flatten analyze examples/simple_closed_single.py --json
+```
+
+The example reports one candidate, `worker.run`, with its source location.
+The analyzer parses the file. It does not run the input module, rewrite the
+file, or prove that a candidate can be rewritten. It may include absolute
+paths in its report; remove them before sharing output publicly.
+
+### Trust boundary
+
+Use the experimental tracing, planning, verification and rewrite workflows
+only on code and artifacts you trust. They are not a sandbox. Review any
+proposed diff and run the project's own tests before using rewritten code.
+See [Known Limitations](#known-limitations) and the [CLI reference](docs/CLI.md).
+
 ## When Rewrite Is Allowed
 
 The planner only emits a rewrite when:
@@ -89,22 +109,10 @@ UNSAFE examples:
 
 ## CLI
 
-```powershell
-flatten analyze examples/simple_closed_single.py --json
-flatten trace examples/simple_closed_single.py --entry examples.simple_closed_single:main --out /tmp/fp_obs.json
-flatten plan examples/simple_closed_single.py --observations /tmp/fp_obs.json --out /tmp/fp_plan.json
-flatten rewrite examples/simple_closed_single.py --plan /tmp/fp_plan.json --out /tmp/fp_rewritten.py --apply --skip-verify
-flatten verify examples/simple_closed_single.py /tmp/fp_rewritten.py --entry examples.simple_closed_single:main
-flatten report /tmp/fp_plan.json
-```
-
-All commands print JSON with a short summary. `analyze` also supports `--format html`.
-Use `--strict` to turn unsafe or unbound evidence into a non-zero exit where
-the command supports it. `rewrite` is dry-run by default; pass `--apply` to
-write output. `rewrite --apply` must either verify the result (`--entry module:function`
-together with `--cases cases.json`, a JSON list of `{"args": [...], "kwargs": {...}}`)
-or opt out with `--skip-verify`; you can run `flatten verify` separately afterwards, as above.
-Source files may be saved with a UTF-8 BOM.
+Use `python -m flatten --help` for available commands. The
+[CLI reference](docs/CLI.md) documents advanced options. Start with
+`analyze` for a read-only first run; the transformation pipeline remains
+experimental.
 
 ## Observation Schema
 
@@ -234,6 +242,11 @@ Tracing and platforms:
 
 - Errors raised by `__deepcopy__` or `__repr__` while values are captured can escape the tracer. Async entry points produce empty evidence.
 - All checks so far were run on Windows with Python 3.12. Python 3.8 to 3.11 (the `sys.settrace` backend) and other operating systems are not verified.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the local check and how to report an
+analysis issue. The source is distributed under the [MIT License](LICENSE).
 
 ## Non-Goals
 
