@@ -429,11 +429,20 @@ def _observation_from_trace(
     site = candidates[0] if len(candidates) == 1 else None
     method_name = site.method_name if site is not None else traced_method_name
     method = getattr(record.impl_class, method_name, None)
-    if site is not None and not _same_function_name(
-        getattr(method, "__qualname__", None), record.qualname
+    method_code = getattr(method, "__code__", None)
+    # The tracer records the callee's source location, even on CPython versions
+    # without co_qualname. There the name can describe the receiver class rather
+    # than the function that ran, so require the available location to agree too.
+    traced_location = getattr(record, "call_site", "")
+    location_matches = not traced_location or (
+        method_code is not None
+        and traced_location == f"{method_code.co_filename}:{method_code.co_firstlineno}"
+    )
+    if site is not None and (
+        not location_matches
+        or not _same_function_name(getattr(method, "__qualname__", None), record.qualname)
     ):
-        # The function that actually ran is not the class attribute we would record
-        # (instance-level override, wrapper, ...): do not claim the class method ran.
+        # Do not attribute an observed instance override to the class attribute.
         site = None
     resolved = FunctionRef(
         module=record.impl_class.__module__,

@@ -2,6 +2,7 @@
 
 import json
 import os
+import sys
 import textwrap
 from pathlib import Path
 
@@ -207,6 +208,7 @@ def test_closed_world_follows_import_aliases_in_sibling_modules(tmp_path, capsys
     assert raw["rewrite_plans"] == []
 
 
+@pytest.mark.skipif(sys.version_info < (3, 10), reason="match requires Python 3.10+")
 def test_match_pattern_binding_prevents_receiver_pinning(tmp_path, capsys):
     raw = _trace_and_plan(
         tmp_path,
