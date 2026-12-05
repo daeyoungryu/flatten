@@ -9,6 +9,7 @@ import linecache
 import os
 import re
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -779,17 +780,21 @@ def _call_site_for_range(
     source: str, call_site_id: str, target_range: str | None
 ) -> CallSite | None:
     """Reconstruct a CallSite from plan metadata by matching id or position range."""
-    id_match = re.match(r"^(.*):\d+:\d+-\d+:\d+$", call_site_id)
+    id_match = re.fullmatch(r"(.*):(\d+:\d+-\d+:\d+)", call_site_id)
     filename = id_match.group(1) if id_match else "<memory>"
     sites = discover_call_sites(source, filename=filename)
-    for site in sites:
-        if site.call_site_id == call_site_id:
+    if id_match:
+        id_range = id_match.group(2)
+        # Discovery normalizes paths on the current host. Compare the serialized
+        # range separately, and retain the original path and ID when reconstructing.
+        for site in sites:
             site_range = f"{site.line}:{site.column}-{site.end_line}:{site.end_column}"
-            if target_range and site_range != target_range:
-                raise ValueError(
-                    "untrusted plan: target_range does not belong to the plan's call_site_id"
-                )
-            return site
+            if site_range == id_range:
+                if target_range and site_range != target_range:
+                    raise ValueError(
+                        "untrusted plan: target_range does not belong to the plan's call_site_id"
+                    )
+                return replace(site, filename=filename, call_site_id=call_site_id)
     for site in sites:
         if target_range and (
             f"{site.line}:{site.column}-{site.end_line}:{site.end_column}" == target_range
