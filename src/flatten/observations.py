@@ -7,6 +7,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from flatten._utils import split_call_site_id
+
 
 @dataclass(frozen=True)
 class TypeRef:
@@ -166,8 +168,8 @@ def _normalize_path(value: Any) -> str | None:
 def _normalize_call_site_id(value: str) -> str:
     if not value:
         return value
-    parts = value.rsplit(":", 2)
-    if len(parts) != 3:
+    site_id = split_call_site_id(value)
+    if site_id is None:
         return value.replace("\\", "/")
-    filename, line, columns = parts
-    return f"{_normalize_path(filename)}:{line}:{columns}"
+    filename, position = site_id
+    return f"{_normalize_path(filename)}:{position}"

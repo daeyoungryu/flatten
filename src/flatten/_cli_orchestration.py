@@ -27,7 +27,7 @@ from flatten._cli_io import (
     _source_hash,
     _verdict_to_json,
 )
-from flatten._utils import discard_stage, stage_text
+from flatten._utils import discard_stage, split_call_site_id, stage_text
 from flatten._utils import normalize_filename as _normalize_filename
 from flatten.benchmarks import (
     load_benchmark_catalog,
@@ -789,11 +789,11 @@ def _call_site_for_range(
     source: str, call_site_id: str, target_range: str | None
 ) -> CallSite | None:
     """Reconstruct a CallSite from plan metadata by matching id or position range."""
-    id_match = re.fullmatch(r"(.*):(\d+:\d+-\d+:\d+)", call_site_id)
-    filename = id_match.group(1) if id_match else "<memory>"
+    site_id = split_call_site_id(call_site_id)
+    filename = site_id[0] if site_id else "<memory>"
     sites = discover_call_sites(source, filename=filename)
-    if id_match:
-        id_range = id_match.group(2)
+    if site_id:
+        id_range = site_id[1]
         # Discovery normalizes paths on the current host. Compare the serialized
         # range separately, and retain the original path and ID when reconstructing.
         for site in sites:

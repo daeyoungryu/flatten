@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import functools
 import os
+import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -13,7 +14,9 @@ from pathlib import Path
 def _resolve_cached(filename: str, cwd: str) -> str:
     # ``cwd`` is part of the cache key: a relative name must not keep resolving to the
     # directory it was first seen in after the process changes directory.
-    return str(Path(filename).resolve()).replace("\\", "/")
+    # Windows Python 3.8 can leave a nonexistent relative path unresolved.
+    # Anchor it before resolving, including when its parent is a symlink.
+    return str((Path(cwd) / filename).resolve()).replace("\\", "/")
 
 
 def normalize_filename(filename: str) -> str:
@@ -21,6 +24,12 @@ def normalize_filename(filename: str) -> str:
     if not filename or filename.startswith("<"):
         return filename
     return _resolve_cached(filename, os.getcwd())
+
+
+def split_call_site_id(value: str) -> tuple[str, str] | None:
+    """Split a complete source range without treating a drive colon as a delimiter."""
+    match = re.fullmatch(r"(.+):(\d+:\d+-\d+:\d+)", value)
+    return (match.group(1), match.group(2)) if match else None
 
 
 def stage_text(target: Path, text: str) -> tuple[Path, Path]:

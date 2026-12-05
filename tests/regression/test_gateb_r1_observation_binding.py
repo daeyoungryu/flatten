@@ -180,7 +180,8 @@ def test_observation_with_unknown_site_id_is_unbound_and_fails_strict(tmp_path, 
         """,
     )
     for record in records:
-        record["call_site_id"] = record["call_site_id"].rsplit(":", 2)[0] + ":99:0-99:5"
+        assert record["call_site_id"]
+        record["call_site_id"] = f"{source.as_posix()}:99:0-99:5"
         record.pop("source_hash", None)
     obs.write_text(json.dumps(records), encoding="utf-8")
 
