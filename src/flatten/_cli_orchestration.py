@@ -9,6 +9,7 @@ import linecache
 import os
 import re
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -26,7 +27,7 @@ from flatten._cli_io import (
     _source_hash,
     _verdict_to_json,
 )
-from flatten._utils import discard_stage, stage_text
+from flatten._utils import discard_stage, split_call_site_id, stage_text
 from flatten._utils import normalize_filename as _normalize_filename
 from flatten.benchmarks import (
     load_benchmark_catalog,
@@ -249,7 +250,7 @@ def _method_qualname_from_observation(record: ObservationRecord) -> str:
 
 
 def cmd_analyze(args: argparse.Namespace) -> int:
-    """Run static analysis on a Python source file and print a JSON report.
+    """Run static analysis; JSON lists call sites, but HTML does not.
 
     Args:
         args: Parsed CLI args with optional ``path`` and ``format`` fields.
@@ -315,7 +316,8 @@ def cmd_trace(args: argparse.Namespace) -> int:
               and ``capture_values`` fields.
 
     Returns:
-        Exit code 0 on success, 2 if unbound observations exist and ``--strict``.
+        Exit code 0 on success; 2 with ``--strict`` if observations are unbound.
+        A requested output file can already have been written when status 2 is returned.
     """
     args.path = args.path.resolve()
     if args.out is not None:
@@ -400,7 +402,7 @@ def _observation_from_trace(
     source_hash: str = "",
     source_lines: list[str] | None = None,
 ) -> ObservationRecord:
-    """Convert a raw OracleRecord into a bound ObservationRecord."""
+    """Convert a raw OracleRecord; leave the call-site ID empty if unbound."""
     traced_method_name = record.qualname.rsplit(".", 1)[-1]
     caller_filename = _normalize_filename(str(getattr(record, "caller_filename", "")))
     caller_lineno = int(getattr(record, "caller_lineno", 0))
@@ -428,11 +430,20 @@ def _observation_from_trace(
     site = candidates[0] if len(candidates) == 1 else None
     method_name = site.method_name if site is not None else traced_method_name
     method = getattr(record.impl_class, method_name, None)
-    if site is not None and not _same_function_name(
-        getattr(method, "__qualname__", None), record.qualname
+    method_code = getattr(method, "__code__", None)
+    # The tracer records the callee's source location, even on CPython versions
+    # without co_qualname. There the name can describe the receiver class rather
+    # than the function that ran, so require the available location to agree too.
+    traced_location = getattr(record, "call_site", "")
+    location_matches = not traced_location or (
+        method_code is not None
+        and traced_location == f"{method_code.co_filename}:{method_code.co_firstlineno}"
+    )
+    if site is not None and (
+        not location_matches
+        or not _same_function_name(getattr(method, "__qualname__", None), record.qualname)
     ):
-        # The function that actually ran is not the class attribute we would record
-        # (instance-level override, wrapper, ...): do not claim the class method ran.
+        # Do not attribute an observed instance override to the class attribute.
         site = None
     resolved = FunctionRef(
         module=record.impl_class.__module__,
@@ -504,7 +515,8 @@ def cmd_plan(args: argparse.Namespace) -> int:
         args: Parsed CLI args with ``path``, ``observations``, ``out``, ``strict`` fields.
 
     Returns:
-        Exit code 0 on success, 2 if no plans and unbound observations with ``--strict``.
+        Exit code 0 on success; 2 with ``--strict`` if any observations are unbound.
+        A requested plan can already have been written when status 2 is returned.
     """
     call_sites, verdicts, plans, decisions, unbound_count = _make_plans(args)
     source = _read(args.path)
@@ -622,8 +634,8 @@ def cmd_rewrite(args: argparse.Namespace) -> int:
               ``apply``, ``dry_run``, ``entry``, ``cases``, ``skip_verify``, ``strict``.
 
     Returns:
-        Exit code 0 on success, 1 on error, 2 if rewrites were skipped and ``--strict``
-        (exit code 2 if rewrites were skipped due to low confidence, only with --strict).
+        Exit code 0 on a completed dry run or successful apply, 1 on error,
+        and 2 on apply with ``--strict`` and zero plans, after writing output.
 
     Raises:
         AssertionError: If the rewritten function is not equivalent to the original.
@@ -779,17 +791,21 @@ def _call_site_for_range(
     source: str, call_site_id: str, target_range: str | None
 ) -> CallSite | None:
     """Reconstruct a CallSite from plan metadata by matching id or position range."""
-    id_match = re.match(r"^(.*):\d+:\d+-\d+:\d+$", call_site_id)
-    filename = id_match.group(1) if id_match else "<memory>"
+    site_id = split_call_site_id(call_site_id)
+    filename = site_id[0] if site_id else "<memory>"
     sites = discover_call_sites(source, filename=filename)
-    for site in sites:
-        if site.call_site_id == call_site_id:
+    if site_id:
+        id_range = site_id[1]
+        # Discovery normalizes paths on the current host. Compare the serialized
+        # range separately, and retain the original path and ID when reconstructing.
+        for site in sites:
             site_range = f"{site.line}:{site.column}-{site.end_line}:{site.end_column}"
-            if target_range and site_range != target_range:
-                raise ValueError(
-                    "untrusted plan: target_range does not belong to the plan's call_site_id"
-                )
-            return site
+            if site_range == id_range:
+                if target_range and site_range != target_range:
+                    raise ValueError(
+                        "untrusted plan: target_range does not belong to the plan's call_site_id"
+                    )
+                return replace(site, filename=filename, call_site_id=call_site_id)
     for site in sites:
         if target_range and (
             f"{site.line}:{site.column}-{site.end_line}:{site.end_column}" == target_range
@@ -858,7 +874,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
 
 
 def cmd_report(args: argparse.Namespace) -> int:
-    """Print a human-readable summary of a plan JSON file.
+    """Print a text or JSON summary of a saved plan.
 
     Args:
         args: Parsed CLI args with ``plan`` field.

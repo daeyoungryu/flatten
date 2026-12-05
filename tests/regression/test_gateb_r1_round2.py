@@ -2,6 +2,7 @@
 
 import json
 import os
+import sys
 import textwrap
 from pathlib import Path
 
@@ -125,12 +126,16 @@ def test_plan_file_without_digest_is_rejected(tmp_path, capsys):
     assert not out.exists()
 
 
-def test_call_site_lookup_survives_windows_drive_letters():
+@pytest.mark.parametrize("filename", ["C:/proj/m.py", "/proj/m.py", "<guest>"])
+def test_call_site_lookup_preserves_serialized_filename(filename):
     source = "def f(w):\n    return w.run()\n"
-    site_id = "C:/proj/m.py:2:11-2:18"
-    with pytest.raises(ValueError):
+    site_id = f"{filename}:2:11-2:18"
+    with pytest.raises(ValueError, match="target_range"):
         _call_site_for_range(source, site_id, "2:0-2:5")
-    assert _call_site_for_range(source, site_id, "2:11-2:18").call_site_id == site_id
+    for target_range in ("2:11-2:18", None):
+        site = _call_site_for_range(source, site_id, target_range)
+        assert site is not None
+        assert (site.call_site_id, site.filename) == (site_id, filename)
 
 
 def test_rewrite_source_refuses_a_closed_verdict_without_evidence():
@@ -203,6 +208,7 @@ def test_closed_world_follows_import_aliases_in_sibling_modules(tmp_path, capsys
     assert raw["rewrite_plans"] == []
 
 
+@pytest.mark.skipif(sys.version_info < (3, 10), reason="match requires Python 3.10+")
 def test_match_pattern_binding_prevents_receiver_pinning(tmp_path, capsys):
     raw = _trace_and_plan(
         tmp_path,

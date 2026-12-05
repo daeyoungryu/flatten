@@ -48,15 +48,42 @@ Import names:
 Supported Python versions: 3.8 minimum. Python 3.12+ uses `sys.monitoring`;
 Python 3.8 through 3.11 use the `sys.settrace` fallback.
 
-## When Rewrite Is Allowed
+### Try the read-only analyzer
 
-The planner only emits a rewrite when:
+Run from the source checkout after installing the package:
 
-- The static call site is identified by file, line, and column.
-- Observation records link that exact call site to concrete receiver types and resolved functions.
-- `ClosureChecker` returns `CLOSED`.
-- `RewriteDecision` records an allowed decision with no blockers.
-- `rewrite` is called with explicit `--apply`.
+```sh
+python -m flatten analyze examples/simple_closed_single.py --json
+```
+
+The example reports one candidate, `worker.run`, with its source location.
+The analyzer parses the file. It does not run the input module, rewrite the
+file, or prove that a candidate can be rewritten. It may include absolute
+paths in its report; remove them before sharing output publicly.
+
+### Trust boundary
+
+Use the experimental tracing, planning, verification and rewrite workflows
+only on code and artifacts you trust. They are not a sandbox. Review any
+proposed diff and run the project's own tests before using rewritten code.
+See [Known Limitations](#known-limitations) and the [CLI reference](docs/CLI.md).
+
+## Planning, Applying, and Checking Rewrites
+
+When planning from observations, the intended conservative policy is to
+identify the exact call site, bind observed receiver types and resolved
+functions to it, then require a `CLOSED` result from `ClosureChecker` and an
+allowed `RewriteDecision` without blockers. These checks are not a proof
+that rewriting preserves behavior.
+
+A normal `rewrite` dry run reports plans without writing an output file.
+`--apply` is required to write, and explicit `--dry-run` takes precedence.
+`rewrite --plan` loads an existing plan without rerunning closure checking
+or rewrite decisions, so use saved plans only from a trusted source.
+On the verified apply path, `--entry` and `--cases` are required and the
+output is published only after the supplied cases pass. `--skip-verify`
+writes without checking behavior. Passing the supplied cases is not a
+guarantee for other inputs.
 
 Current CLOSED evidence includes:
 
@@ -89,22 +116,10 @@ UNSAFE examples:
 
 ## CLI
 
-```powershell
-flatten analyze examples/simple_closed_single.py --json
-flatten trace examples/simple_closed_single.py --entry examples.simple_closed_single:main --out /tmp/fp_obs.json
-flatten plan examples/simple_closed_single.py --observations /tmp/fp_obs.json --out /tmp/fp_plan.json
-flatten rewrite examples/simple_closed_single.py --plan /tmp/fp_plan.json --out /tmp/fp_rewritten.py --apply --skip-verify
-flatten verify examples/simple_closed_single.py /tmp/fp_rewritten.py --entry examples.simple_closed_single:main
-flatten report /tmp/fp_plan.json
-```
-
-All commands print JSON with a short summary. `analyze` also supports `--format html`.
-Use `--strict` to turn unsafe or unbound evidence into a non-zero exit where
-the command supports it. `rewrite` is dry-run by default; pass `--apply` to
-write output. `rewrite --apply` must either verify the result (`--entry module:function`
-together with `--cases cases.json`, a JSON list of `{"args": [...], "kwargs": {...}}`)
-or opt out with `--skip-verify`; you can run `flatten verify` separately afterwards, as above.
-Source files may be saved with a UTF-8 BOM.
+Use `python -m flatten --help` for available commands. The
+[CLI reference](docs/CLI.md) documents advanced options. Start with
+`analyze` for a read-only first run; the transformation pipeline remains
+experimental.
 
 ## Observation Schema
 
@@ -233,7 +248,16 @@ Verification:
 Tracing and platforms:
 
 - Errors raised by `__deepcopy__` or `__repr__` while values are captured can escape the tracer. Async entry points produce empty evidence.
-- All checks so far were run on Windows with Python 3.12. Python 3.8 to 3.11 (the `sys.settrace` backend) and other operating systems are not verified.
+- The GitHub Actions CI workflow (`.github/workflows/ci.yml` in a source
+  checkout) checks CPython 3.8 through 3.12 on `windows-latest` and
+  `ubuntu-22.04`. The coverage gate runs on 3.12 in that matrix. Passing
+  CI does not establish behavior preservation for all inputs, or cover
+  macOS or Python 3.13+.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the local check and how to report an
+analysis issue. The source is distributed under the [MIT License](LICENSE).
 
 ## Non-Goals
 
@@ -243,7 +267,11 @@ Tracing and platforms:
 - Handling every descriptor, metaclass, import hook, or monkey-patching pattern beyond the documented blocker corpus.
 - Applying rewrites without explicit user opt-in.
 
-## Validation
+## Validation (Git checkout only)
+
+The commands below assume a full Git source checkout, not the installed
+package or extracted source distribution. The test suite and release
+script are not bundled in the source distribution.
 
 ```powershell
 python -m compileall src\flatten
@@ -256,7 +284,10 @@ python -m build
 .\scripts\release_gate.ps1
 ```
 
-## Benchmark And Release Evidence
+## Benchmark And Release Evidence (Git checkout only)
+
+The benchmark catalog and release research are available in the Git
+repository, not in the source distribution.
 
 The OSS benchmark catalog is tracked in `benchmarks/projects.csv` and currently
 contains 35 public Python projects. The local benchmark sanity command emits
@@ -284,5 +315,6 @@ Current quantitative status:
 | Closure Coverage | n/a |
 
 This is a catalog and gate status, not a completed 30-project empirical run.
-Release 0.2.0 remains blocked until the release criteria in
-`docs/research_evaluation.md` are satisfied.
+This evidence does not establish readiness for a future package release.
+The benchmark requirement remains open under the
+[repository's release criteria](https://github.com/daeyoungryu/flatten/blob/main/docs/research_evaluation.md).

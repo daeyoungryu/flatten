@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import sys
 import textwrap
 
 from flatten._cli_orchestration import _byte_column_to_char_column, _observation_from_trace
@@ -64,8 +65,13 @@ def test_utf8_byte_columns_are_converted_to_character_columns(tmp_path, capsys):
         """,
     )
     by_impl = {r["qualname"]: r["call_site_id"] for r in records}
-    assert _site_text(source, by_impl["A.run"]).startswith("a.run")
-    assert _site_text(source, by_impl["B.run"]).startswith("b.run")
+    if sys.version_info < (3, 11):
+        # No per-instruction position information; two same-name calls on the
+        # same line must stay unbound instead of being assigned by order.
+        assert by_impl == {"A.run": "", "B.run": ""}
+    else:
+        assert _site_text(source, by_impl["A.run"]).startswith("a.run")
+        assert _site_text(source, by_impl["B.run"]).startswith("b.run")
 
 
 def test_byte_column_conversion_helper(tmp_path):
@@ -174,7 +180,8 @@ def test_observation_with_unknown_site_id_is_unbound_and_fails_strict(tmp_path, 
         """,
     )
     for record in records:
-        record["call_site_id"] = record["call_site_id"].rsplit(":", 2)[0] + ":99:0-99:5"
+        assert record["call_site_id"]
+        record["call_site_id"] = f"{source.as_posix()}:99:0-99:5"
         record.pop("source_hash", None)
     obs.write_text(json.dumps(records), encoding="utf-8")
 
