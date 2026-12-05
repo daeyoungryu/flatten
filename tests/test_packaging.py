@@ -6,7 +6,7 @@ from pathlib import Path
 
 try:
     import tomllib
-except ImportError:  # Python 3.10
+except ImportError:  # Python 3.10 and earlier
     import tomli as tomllib  # type: ignore[no-redef]
 
 

@@ -250,7 +250,7 @@ def _method_qualname_from_observation(record: ObservationRecord) -> str:
 
 
 def cmd_analyze(args: argparse.Namespace) -> int:
-    """Run static analysis on a Python source file and print a JSON report.
+    """Run static analysis; JSON lists call sites, but HTML does not.
 
     Args:
         args: Parsed CLI args with optional ``path`` and ``format`` fields.
@@ -316,7 +316,8 @@ def cmd_trace(args: argparse.Namespace) -> int:
               and ``capture_values`` fields.
 
     Returns:
-        Exit code 0 on success, 2 if unbound observations exist and ``--strict``.
+        Exit code 0 on success; 2 with ``--strict`` if observations are unbound.
+        A requested output file can already have been written when status 2 is returned.
     """
     args.path = args.path.resolve()
     if args.out is not None:
@@ -401,7 +402,7 @@ def _observation_from_trace(
     source_hash: str = "",
     source_lines: list[str] | None = None,
 ) -> ObservationRecord:
-    """Convert a raw OracleRecord into a bound ObservationRecord."""
+    """Convert a raw OracleRecord; leave the call-site ID empty if unbound."""
     traced_method_name = record.qualname.rsplit(".", 1)[-1]
     caller_filename = _normalize_filename(str(getattr(record, "caller_filename", "")))
     caller_lineno = int(getattr(record, "caller_lineno", 0))
@@ -514,7 +515,8 @@ def cmd_plan(args: argparse.Namespace) -> int:
         args: Parsed CLI args with ``path``, ``observations``, ``out``, ``strict`` fields.
 
     Returns:
-        Exit code 0 on success, 2 if no plans and unbound observations with ``--strict``.
+        Exit code 0 on success; 2 with ``--strict`` if any observations are unbound.
+        A requested plan can already have been written when status 2 is returned.
     """
     call_sites, verdicts, plans, decisions, unbound_count = _make_plans(args)
     source = _read(args.path)
@@ -632,8 +634,8 @@ def cmd_rewrite(args: argparse.Namespace) -> int:
               ``apply``, ``dry_run``, ``entry``, ``cases``, ``skip_verify``, ``strict``.
 
     Returns:
-        Exit code 0 on success, 1 on error, 2 if rewrites were skipped and ``--strict``
-        (exit code 2 if rewrites were skipped due to low confidence, only with --strict).
+        Exit code 0 on a completed dry run or successful apply, 1 on error,
+        and 2 on apply with ``--strict`` and zero plans, after writing output.
 
     Raises:
         AssertionError: If the rewritten function is not equivalent to the original.
@@ -872,7 +874,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
 
 
 def cmd_report(args: argparse.Namespace) -> int:
-    """Print a human-readable summary of a plan JSON file.
+    """Print a text or JSON summary of a saved plan.
 
     Args:
         args: Parsed CLI args with ``plan`` field.

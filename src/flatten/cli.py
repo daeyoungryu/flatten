@@ -31,9 +31,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     analyze = subparsers.add_parser("analyze")
     analyze.add_argument("path", type=Path, nargs="?")
-    analyze.add_argument("--format", choices=["json", "html"], default="json")
+    analyze.add_argument(
+        "--format", choices=["json", "html"], default="json",
+        help="use json for discovered call sites; html does not list candidates",
+    )
     analyze.add_argument("--json", action="store_const", dest="format", const="json")
-    analyze.add_argument("--strict", action="store_true")
+    analyze.add_argument(
+        "--strict", action="store_true",
+        help="accepted for compatibility; currently has no effect",
+    )
     analyze.set_defaults(func=cmd_analyze)
 
     expand = subparsers.add_parser("expand")
@@ -46,7 +52,10 @@ def build_parser() -> argparse.ArgumentParser:
     trace.add_argument("--entry", required=True)
     trace.add_argument("--out", type=Path)
     trace.add_argument("--json", action="store_true")
-    trace.add_argument("--strict", action="store_true")
+    trace.add_argument(
+        "--strict", action="store_true",
+        help="exit 2 on unbound observations, after writing any requested output",
+    )
     trace.add_argument("--capture-values", action="store_true")
     trace.set_defaults(func=cmd_trace)
 
@@ -56,7 +65,10 @@ def build_parser() -> argparse.ArgumentParser:
     plan.add_argument("--out", type=Path)
     plan.add_argument("--closed-world", action="store_true")
     plan.add_argument("--json", action="store_true")
-    plan.add_argument("--strict", action="store_true")
+    plan.add_argument(
+        "--strict", action="store_true",
+        help="exit 2 on unbound observations, after writing any requested plan",
+    )
     plan.set_defaults(func=cmd_plan)
 
     rewrite = subparsers.add_parser("rewrite")
@@ -74,7 +86,7 @@ def build_parser() -> argparse.ArgumentParser:
     rewrite.add_argument(
         "--strict",
         action="store_true",
-        help="exit code 2 if rewrites were skipped due to low confidence (only with --strict)",
+        help="on apply, exit 2 after writing output if there are zero rewrite plans",
     )
     rewrite.set_defaults(func=cmd_rewrite)
 
@@ -84,13 +96,19 @@ def build_parser() -> argparse.ArgumentParser:
     verify.add_argument("--entry", required=True)
     verify.add_argument("--cases", type=Path)
     verify.add_argument("--json", action="store_true")
-    verify.add_argument("--strict", action="store_true")
+    verify.add_argument(
+        "--strict", action="store_true",
+        help="accepted for compatibility; currently has no effect",
+    )
     verify.set_defaults(func=cmd_verify)
 
     report = subparsers.add_parser("report")
     report.add_argument("plan", type=Path)
     report.add_argument("--json", action="store_true")
-    report.add_argument("--strict", action="store_true")
+    report.add_argument(
+        "--strict", action="store_true",
+        help="accepted for compatibility; currently has no effect",
+    )
     report.set_defaults(func=cmd_report)
 
     evaluate = subparsers.add_parser("evaluate")
